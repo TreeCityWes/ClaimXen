@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
 
 .App {
   text-align: center;
@@ -63,19 +64,19 @@ body {
 
 /* Typography */
 .heading-font {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .mono-font {
-  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  font-family: 'JetBrains Mono Variable', 'Courier New', monospace;
   font-weight: 500;
 }
 
 /* Table enhancements */
 .data-table {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .data-table th {

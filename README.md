@@ -1,4 +1,6 @@
-# XEN Calendar
+# ClaimXen (XEN Calendar)
+
+The source of [claimxen.com](https://www.claimxen.com). Vercel deploys `master`.
 
 A modern web application that allows XEN Crypto users to connect their wallet and export all their active mints to a calendar file. The app supports XenFTs, single mints, and Cointool bulk mints across multiple EVM chains.
 
@@ -32,20 +34,20 @@ A modern web application that allows XEN Crypto users to connect their wallet an
 
 ### Prerequisites
 
-- Node.js 16+ and npm
+- Node.js 24 and npm
 - A Web3 wallet (MetaMask, Rainbow, etc.)
 
 ### Installation
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/xen-calendar-app.git
-cd xen-calendar-app
+git clone https://github.com/TreeCityWes/ClaimXen.git
+cd ClaimXen
 ```
 
 2. Install dependencies:
 ```bash
-npm install --legacy-peer-deps
+npm ci
 ```
 
 3. (Optional) Create a `.env` file in the root directory for your own WalletConnect project ID:
@@ -76,14 +78,15 @@ Note: The app uses your wallet's RPC provider, so make sure your wallet is conne
 ## Building for Production
 
 ```bash
-npm run build
+npm test        # unit tests
+npm run build   # type check, then build into build/
 ```
 
-The build files will be in the `build` directory, ready for deployment.
+Security headers live in `vercel.json`. Its Content-Security-Policy lists every host the page may contact, so **when you add or change an RPC, add it to `connect-src` there too**, or browsers will block it. The local dev server does not send these headers.
 
 ## Technology Stack
 
-- **React** with TypeScript
+- **React** with TypeScript, built with **Vite**
 - **Wagmi** & **RainbowKit** for Web3 integration
 - **Ethers.js** for blockchain interactions
 - **Tailwind CSS** for styling
