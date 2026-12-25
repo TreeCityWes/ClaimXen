@@ -201,11 +201,11 @@ function AppContent() {
 
   useEffect(() => {
     if (isConnected && currentChain) {
-      // Reset stats when switching chains
+      // Reset stats when switching chains or accounts
       resetStats();
       // Don't auto-fetch, let user click scan button
     }
-  }, [isConnected, chainId]);
+  }, [isConnected, chainId, address]);
 
   return (
     <div className="min-h-screen bg-black text-gray-100">
@@ -382,58 +382,6 @@ function AppContent() {
                 </div>
               </div>
             </div>
-
-            {/* Quick Actions Section */}
-            {isConnected && (
-              <div className="relative mb-6 lg:mb-8">
-                <div className="absolute inset-0 bg-gradient-to-r from-indigo-500/5 to-purple-500/5 rounded-xl lg:rounded-2xl blur-xl" />
-                <div className="relative bg-gray-900/40 backdrop-blur-sm rounded-xl lg:rounded-2xl p-4 lg:p-6 border border-gray-700/50">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-2 h-2 bg-indigo-400 rounded-full animate-pulse" />
-                    <h3 className="text-xs lg:text-sm font-semibold text-indigo-300 uppercase tracking-wider">Quick Actions</h3>
-                  </div>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <button className="flex items-center gap-2 p-3 bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-lg border border-gray-700/30 hover:border-indigo-500/40 transition-all text-left">
-                      <svg className="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
-                      <div>
-                        <p className="text-sm font-medium text-white">Quick Scan</p>
-                        <p className="text-xs text-gray-400">Scan current chain</p>
-                      </div>
-                    </button>
-                    <button className="flex items-center gap-2 p-3 bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-lg border border-gray-700/30 hover:border-purple-500/40 transition-all text-left">
-                      <svg className="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <div>
-                        <p className="text-sm font-medium text-white">Export All</p>
-                        <p className="text-xs text-gray-400">Download calendar</p>
-                      </div>
-                    </button>
-                    <button className="flex items-center gap-2 p-3 bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-lg border border-gray-700/30 hover:border-green-500/40 transition-all text-left">
-                      <svg className="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                      </svg>
-                      <div>
-                        <p className="text-sm font-medium text-white">Refresh</p>
-                        <p className="text-xs text-gray-400">Update data</p>
-                      </div>
-                    </button>
-                    <button className="flex items-center gap-2 p-3 bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-lg border border-gray-700/30 hover:border-blue-500/40 transition-all text-left">
-                      <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      <div>
-                        <p className="text-sm font-medium text-white">Settings</p>
-                        <p className="text-xs text-gray-400">Preferences</p>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* Network & Scan Section */}
             <div className="relative mb-6 lg:mb-8">
@@ -807,12 +755,20 @@ function AppContent() {
   );
 }
 
+// Start afresh for each account and network. A scan still running for the previous one
+// then has nowhere to put its results.
+function AccountContent() {
+  const { address } = useAccount();
+  const chainId = useChainId();
+  return <AppContent key={`${address}-${chainId}`} />;
+}
+
 function App() {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider>
-          <AppContent />
+          <AccountContent />
         </RainbowKitProvider>
       </QueryClientProvider>
     </WagmiProvider>

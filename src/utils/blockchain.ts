@@ -3,6 +3,7 @@ import { CHAINS } from '../config/chains';
 import xenftAbi from '../abis/xenft_abi.json';
 import xenAbi from '../abis/xen_abi.json';
 import { XenftData, SingleMintData, CointoolMintData } from '../types';
+import { parseUserMint } from './directMint';
 import { readContract, readContracts } from '@wagmi/core';
 import type { Config } from 'wagmi';
 import { getPublicClient } from '@wagmi/core';
@@ -180,21 +181,9 @@ export async function fetchSingleMints(
       functionName: 'userMints',
       args: [address as `0x${string}`],
       chainId,
-    }) as any;
-    
-    if (mintInfo.user === '0x0000000000000000000000000000000000000000') {
-      return null;
-    }
+    }) as readonly unknown[];
 
-    return {
-      address,
-      chain: chainName,
-      term: Number(mintInfo.term),
-      maturityTs: Number(mintInfo.maturityTs),
-      rank: Number(mintInfo.rank),
-      amplifier: Number(mintInfo.amplifier),
-      eaaRate: Number(mintInfo.eaaRate)
-    };
+    return parseUserMint(mintInfo, address, chainName);
   } catch (error) {
     console.error(`Error fetching single mint for chain ${chainId}:`, error);
     return null;

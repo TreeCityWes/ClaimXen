@@ -1,21 +1,26 @@
 import React, { useState } from 'react';
-import { writeContract, waitForTransactionReceipt } from '@wagmi/core';
+import { getAccount, writeContract, waitForTransactionReceipt } from '@wagmi/core';
 import { useConfig } from 'wagmi';
 import { Zap, Lock, Unlock, Loader2 } from 'lucide-react';
 import xenAbi from '../abis/xen_abi.json';
 import { CHAINS } from '../config/chains';
+import { latePenaltyPct } from '../utils/penalty';
+import { claimBlocker, claimErrorMessage } from '../utils/claim';
 
 interface ClaimButtonProps {
   chainId: number;
   type: 'single' | 'xenft' | 'cointool';
   isMatured: boolean;
+  maturity: Date;
+  owner?: string;
   onSuccess?: () => void;
 }
 
-export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatured, onSuccess }) => {
+export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatured, maturity, owner, onSuccess }) => {
   const wagmiConfig = useConfig();
   const [claiming, setClaiming] = useState(false);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const chainName = Object.keys(CHAINS).find(name => CHAINS[name].chainId === chainId);
   const chain = chainName ? CHAINS[chainName] : null;
@@ -23,7 +28,18 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
   const handleClaim = async () => {
     if (!chain || !isMatured || type !== 'single') return;
 
+    const blocker = claimBlocker({ owner, chainId, chainName: chain.name }, getAccount(wagmiConfig));
+    setProblem(blocker);
+    if (blocker) return;
+
+    const cut = latePenaltyPct(maturity);
+    if (cut > 0 && !window.confirm(
+      `XEN cuts the reward for late claims. This one is cut by about ${cut}%. ` +
+      `You would receive about ${100 - cut}% of it. Claim anyway?`
+    )) return;
+
     setClaiming(true);
+    let sent = false;
     try {
       const hash = await writeContract(wagmiConfig, {
         address: chain.xenContract as `0x${string}`,
@@ -31,8 +47,10 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
         functionName: 'claimMintReward',
         args: [],
         chainId,
+        account: owner as `0x${string}`,
       });
 
+      sent = true;
       setTxHash(hash);
       
       // Wait for transaction
@@ -46,6 +64,9 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
       }
     } catch (error) {
       console.error('Claim failed:', error);
+      setProblem(sent
+        ? "The claim was sent, but we couldn't confirm that it went through. Check it in your wallet before trying again."
+        : claimErrorMessage(error, chain.name));
     } finally {
       setClaiming(false);
     }
@@ -59,7 +80,10 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
     );
   }
 
+  const penalty = isMatured ? latePenaltyPct(maturity) : 0;
+
   return (
+    <>
     <button
       onClick={handleClaim}
       disabled={!isMatured || claiming}
@@ -92,5 +116,12 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
         )}
       </div>
     </button>
+    {penalty > 0 && (
+      <p className="mt-1 text-xs text-yellow-500">Late: reward cut by about {penalty}%</p>
+    )}
+    {problem && (
+      <p role="alert" className="mt-1 max-w-xs whitespace-normal text-xs text-red-400">{problem}</p>
+    )}
+    </>
   );
 }; 
