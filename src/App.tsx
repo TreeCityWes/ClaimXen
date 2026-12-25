@@ -201,11 +201,11 @@ function AppContent() {
 
   useEffect(() => {
     if (isConnected && currentChain) {
-      // Reset stats when switching chains
+      // Reset stats when switching chains or accounts
       resetStats();
       // Don't auto-fetch, let user click scan button
     }
-  }, [isConnected, chainId]);
+  }, [isConnected, chainId, address]);
 
   return (
     <div className="min-h-screen bg-black text-gray-100">
