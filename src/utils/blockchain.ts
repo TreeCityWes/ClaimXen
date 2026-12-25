@@ -20,7 +20,8 @@ const COINTOOL_ABI = [
 export async function fetchXenftData(
   address: string, 
   chainId: number,
-  wagmiConfig: Config
+  wagmiConfig: Config,
+  onIncomplete?: () => void
 ): Promise<XenftData[]> {
   // Find chain config by chainId
   const chainName = Object.keys(CHAINS).find(name => CHAINS[name].chainId === chainId);
@@ -30,11 +31,13 @@ export async function fetchXenftData(
   }
   
   const chain = CHAINS[chainName];
+  const xenftContract = chain.xenftContract;
+  if (!xenftContract) return [];
 
   try {
     // Read contract using wagmi actions - ownedTokens is a view function that uses msg.sender context
     const tokenIds = await readContract(wagmiConfig, {
-      address: chain.xenftContract as `0x${string}`,
+      address: xenftContract as `0x${string}`,
       abi: xenftAbi,
       functionName: 'ownedTokens',
       args: [],
@@ -49,13 +52,12 @@ export async function fetchXenftData(
     // Use direct ethers calls to avoid Wagmi's automatic multicall
     const publicClient = getPublicClient(wagmiConfig, { chainId });
     if (!publicClient) {
-      console.error('No public client available for chain', chainId);
-      return [];
+      throw new Error(`No public client available for chain ${chainId}`);
     }
 
     // Create ethers provider from viem client
     const provider = new ethers.BrowserProvider(publicClient);
-    const contract = new ethers.Contract(chain.xenftContract, xenftAbi, provider);
+    const contract = new ethers.Contract(xenftContract, xenftAbi, provider);
 
     // Process tokens in small batches to reduce rate limiting
     const BATCH_SIZE = 5; // Process 5 tokens at a time
@@ -142,6 +144,8 @@ export async function fetchXenftData(
       batchResults.forEach(result => {
         if (result) {
           xenfts.push(result);
+        } else {
+          onIncomplete?.();
         }
       });
       
@@ -156,7 +160,7 @@ export async function fetchXenftData(
     return xenfts;
   } catch (error) {
     console.error(`Error fetching XenFTs for chain ${chainId}:`, error);
-    return [];
+    throw error;
   }
 }
 
@@ -197,7 +201,7 @@ export async function fetchSingleMints(
     };
   } catch (error) {
     console.error(`Error fetching single mint for chain ${chainId}:`, error);
-    return null;
+    throw error;
   }
 }
 
@@ -205,7 +209,8 @@ export async function fetchCointoolMints(
   address: string,
   wagmiConfig: Config,
   onProgress?: (current: number, total: number) => void,
-  chainId?: number
+  chainId?: number,
+  onIncomplete?: () => void
 ): Promise<CointoolMintData[]> {
   // Find chain config by chainId or default to Ethereum
   const chainName = chainId 
@@ -282,6 +287,7 @@ export async function fetchCointoolMints(
               batchResults.forEach((result, index) => {
                 const vmuIndex = i + index;
                 const proxyAddress = proxyAddresses[index];
+                if (result.status !== 'success') onIncomplete?.();
                 
                 // Debug first few results
                 if (vmuIndex <= 3) {
@@ -337,6 +343,7 @@ export async function fetchCointoolMints(
             } catch (error) {
               console.error(`Error processing batch ${i}-${batchEnd} on ${chainName}:`, error);
               // Continue with next batch even if this one fails
+              onIncomplete?.();
             }
             
             // Small delay between batches to avoid rate limiting
@@ -364,6 +371,7 @@ export async function fetchCointoolMints(
         }
       } catch (error) {
         console.error(`Error processing salt ${salt} on ${chainName}:`, error);
+        onIncomplete?.();
       }
     }
     
@@ -371,7 +379,7 @@ export async function fetchCointoolMints(
     return mints;
   } catch (error) {
     console.error(`Error fetching Cointool mints on ${chainName}:`, error);
-    return [];
+    throw error;
   }
 }
 
@@ -485,6 +493,9 @@ export async function fetchXenStats(
       ],
     });
 
+    const failed = results.find(r => r.status !== 'success');
+    if (failed) throw failed.error;
+
     // Extract results
     const [userBurns, totalSupply, globalRank, activeMinters, activeStakes, totalXenStaked] = results.map(r => 
       r.status === 'success' ? r.result as bigint : BigInt(0)
@@ -500,7 +511,7 @@ export async function fetchXenStats(
     };
   } catch (error) {
     console.error(`Error fetching XEN stats for chain ${chainId}:`, error);
-    return null;
+    throw error;
   }
 }
 
