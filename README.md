@@ -5,12 +5,12 @@ A modern web application that allows XEN Crypto users to connect their wallet an
 ## Features
 
 - 🔗 **Wallet Connection**: Connect using RainbowKit with support for multiple wallets
-- 🌐 **Multi-Chain Support**: Switch between 11+ EVM chains directly in your wallet
-- 🔌 **Wallet RPC**: Uses your wallet's RPC provider - no external RPC endpoints needed
+- 🌐 **Multi-Chain Support**: Switch between 10 EVM chains directly in your wallet
+- 🔌 **Public RPCs**: Reads mints through the public RPC endpoints in `src/config/chains.ts`, so those providers see the wallet address you scan
 - 📊 **Comprehensive Mint Detection**:
   - XenFT mints
   - Single XEN mints
-  - Cointool batch mints (Ethereum only)
+  - Cointool batch mints
 - 📅 **Calendar Export**: Export all your mints to an ICS file compatible with Google Calendar, Apple Calendar, and more
 - 🎨 **Modern UI**: Clean, responsive interface built with React and Tailwind CSS
 
@@ -21,12 +21,11 @@ A modern web application that allows XEN Crypto users to connect their wallet an
 - Polygon
 - Avalanche
 - Ethereum PoW
-- Moonbeam
-- EVMOS
 - Fantom
 - PulseChain
 - Optimism
 - Base
+- OKX Chain (no XENFTs)
 
 ## Getting Started
 
@@ -53,7 +52,7 @@ npm install --legacy-peer-deps
 REACT_APP_WALLETCONNECT_PROJECT_ID=your_project_id_here
 ```
 
-Get your WalletConnect project ID from [https://cloud.walletconnect.com](https://cloud.walletconnect.com). The app includes a default project ID for testing, but you should use your own for production.
+Get your WalletConnect project ID from [https://cloud.walletconnect.com](https://cloud.walletconnect.com). Without one, the site offers installed browser wallets and Coinbase Wallet, and hides Rainbow, MetaMask QR codes and WalletConnect. On Vercel, set it as an environment variable and redeploy.
 
 4. Start the development server:
 ```bash
@@ -71,7 +70,7 @@ The app will open at [http://localhost:3000](http://localhost:3000)
 5. **Export**: Click "Export to Calendar" to download an ICS file
 6. **Import**: Import the ICS file into your preferred calendar application
 
-Note: The app uses your wallet's RPC provider, so make sure your wallet is connected to a reliable RPC endpoint for the best experience.
+If a network can't be read, the app says so. That does not mean you have no mints there.
 
 ## Building for Production
 
