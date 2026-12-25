@@ -299,6 +299,7 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
                       type={event.type}
                       isMatured={timeInfo.isMatured}
                       maturity={event.start}
+                      owner={event.owner}
                       onSuccess={onRefresh}
                     />
                   </td>

@@ -43,4 +43,5 @@ export interface CalendarEvent {
   chain: string;
   chainId?: number;
   type: 'xenft' | 'single' | 'cointool';
+  owner?: string; // Direct mints only: the account the mint belongs to
 } 

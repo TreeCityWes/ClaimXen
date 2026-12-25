@@ -47,7 +47,8 @@ export function createCalendarEvents(
             end: new Date(maturityDate.getTime() + 60 * 60 * 1000),
             chain: mint.chain,
             chainId,
-            type: 'single'
+            type: 'single',
+            owner: mint.address
           });
         }
       }

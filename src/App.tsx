@@ -755,12 +755,20 @@ function AppContent() {
   );
 }
 
+// Start afresh for each account and network. A scan still running for the previous one
+// then has nowhere to put its results.
+function AccountContent() {
+  const { address } = useAccount();
+  const chainId = useChainId();
+  return <AppContent key={`${address}-${chainId}`} />;
+}
+
 function App() {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider>
-          <AppContent />
+          <AccountContent />
         </RainbowKitProvider>
       </QueryClientProvider>
     </WagmiProvider>
