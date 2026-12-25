@@ -4,15 +4,17 @@ import { useConfig } from 'wagmi';
 import { Zap, Lock, Unlock, Loader2 } from 'lucide-react';
 import xenAbi from '../abis/xen_abi.json';
 import { CHAINS } from '../config/chains';
+import { latePenaltyPct } from '../utils/penalty';
 
 interface ClaimButtonProps {
   chainId: number;
   type: 'single' | 'xenft' | 'cointool';
   isMatured: boolean;
+  maturity: Date;
   onSuccess?: () => void;
 }
 
-export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatured, onSuccess }) => {
+export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatured, maturity, onSuccess }) => {
   const wagmiConfig = useConfig();
   const [claiming, setClaiming] = useState(false);
   const [txHash, setTxHash] = useState<string | null>(null);
@@ -22,6 +24,12 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
 
   const handleClaim = async () => {
     if (!chain || !isMatured || type !== 'single') return;
+
+    const cut = latePenaltyPct(maturity);
+    if (cut > 0 && !window.confirm(
+      `XEN cuts the reward for late claims. This one is cut by about ${cut}%. ` +
+      `You would receive about ${100 - cut}% of it. Claim anyway?`
+    )) return;
 
     setClaiming(true);
     try {
@@ -59,7 +67,10 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
     );
   }
 
+  const penalty = isMatured ? latePenaltyPct(maturity) : 0;
+
   return (
+    <>
     <button
       onClick={handleClaim}
       disabled={!isMatured || claiming}
@@ -92,5 +103,9 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
         )}
       </div>
     </button>
+    {penalty > 0 && (
+      <p className="mt-1 text-xs text-yellow-500">Late: reward cut by about {penalty}%</p>
+    )}
+    </>
   );
 }; 
