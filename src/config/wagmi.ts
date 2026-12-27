@@ -1,34 +1,31 @@
-import { getDefaultConfig } from '@rainbow-me/rainbowkit';
+import { connectorsForWallets, getDefaultConfig } from '@rainbow-me/rainbowkit';
+import { coinbaseWallet, injectedWallet } from '@rainbow-me/rainbowkit/wallets';
 import {
   mainnet,
   bsc,
   polygon,
   avalanche,
-  moonbeam,
   fantom,
   optimism,
   base,
 } from 'wagmi/chains';
-import { http } from 'wagmi';
+import { createConfig, http } from 'wagmi';
+import type { Chain } from 'viem';
+import { CHAINS } from './chains';
+
+const rpcUrl = (chainId: number): string => {
+  const chain = Object.values(CHAINS).find(c => c.chainId === chainId);
+  if (!chain) throw new Error(`No RPC configured for chain ${chainId}`);
+  return chain.rpcUrl;
+};
+
+// Wallets that don't know a chain are offered its default RPC, so make that the one this site uses.
+const withSiteRpc = <T extends Omit<Chain, 'rpcUrls'>>(chain: T) => ({
+  ...chain,
+  rpcUrls: { default: { http: [rpcUrl(chain.id)] } },
+});
 
 // Custom chains
-const evmos = {
-  id: 9001,
-  name: 'EVMOS',
-  nativeCurrency: {
-    decimals: 18,
-    name: 'EVMOS',
-    symbol: 'EVMOS',
-  },
-  rpcUrls: {
-    default: { http: ['https://evmos-evm.publicnode.com'] },
-    public: { http: ['https://evmos-evm.publicnode.com'] },
-  },
-  blockExplorers: {
-    default: { name: 'EVMOS Explorer', url: 'https://escan.live' },
-  },
-} as const;
-
 const pulsechain = {
   id: 369,
   name: 'PulseChain',
@@ -36,10 +33,6 @@ const pulsechain = {
     decimals: 18,
     name: 'Pulse',
     symbol: 'PLS',
-  },
-  rpcUrls: {
-    default: { http: ['https://rpc.pulsechain.com'] },
-    public: { http: ['https://rpc.pulsechain.com'] },
   },
   blockExplorers: {
     default: { name: 'PulseScan', url: 'https://scan.pulsechain.com' },
@@ -54,30 +47,6 @@ const ethereumPoW = {
     name: 'ETHW',
     symbol: 'ETHW',
   },
-  rpcUrls: {
-    default: { http: ['https://mainnet.ethereumpow.org'] },
-    public: { http: ['https://mainnet.ethereumpow.org'] },
-  },
-  blockExplorers: {
-    default: { name: 'ETHW Explorer', url: 'https://mainnet.ethwscan.com' },
-  },
-} as const;
-
-const dogechain = {
-  id: 2000,
-  name: 'Dogechain',
-  nativeCurrency: {
-    decimals: 18,
-    name: 'Dogecoin',
-    symbol: 'DOGE',
-  },
-  rpcUrls: {
-    default: { http: ['https://rpc.dogechain.dog'] },
-    public: { http: ['https://rpc.dogechain.dog'] },
-  },
-  blockExplorers: {
-    default: { name: 'Dogechain Explorer', url: 'https://explorer.dogechain.dog' },
-  },
 } as const;
 
 const okxChain = {
@@ -88,111 +57,58 @@ const okxChain = {
     name: 'OKT',
     symbol: 'OKT',
   },
-  rpcUrls: {
-    default: { http: ['https://exchainrpc.okex.org'] },
-    public: { http: ['https://exchainrpc.okex.org'] },
-  },
   blockExplorers: {
     default: { name: 'OKLink', url: 'https://www.oklink.com/okc' },
   },
 } as const;
 
-export const config = getDefaultConfig({
-  appName: 'XEN Calendar',
-  projectId: process.env.REACT_APP_WALLETCONNECT_PROJECT_ID || '2c9e8e45d8e6f4a3b7c1d9e2a5f8b3c7', // Get from https://cloud.walletconnect.com
-  chains: [
-    mainnet,
-    bsc,
-    polygon,
-    avalanche,
-    moonbeam,
-    fantom,
-    optimism,
-    base,
-    evmos,
-    pulsechain,
-    ethereumPoW,
-    dogechain,
-    okxChain,
-  ],
-  transports: {
-    [mainnet.id]: http('https://ethereum-rpc.publicnode.com', {
+const chains = [
+  withSiteRpc(mainnet),
+  withSiteRpc(bsc),
+  withSiteRpc(polygon),
+  withSiteRpc(avalanche),
+  withSiteRpc({
+    ...fantom,
+    blockExplorers: {
+      default: { name: 'Fantom Explorer', url: 'https://explorer.fantom.network' },
+    },
+  }),
+  withSiteRpc(optimism),
+  withSiteRpc(base),
+  withSiteRpc(pulsechain),
+  withSiteRpc(ethereumPoW),
+  withSiteRpc(okxChain),
+] as const;
+
+const transports = Object.fromEntries(
+  chains.map(chain => [
+    chain.id,
+    http(rpcUrl(chain.id), {
       batch: true,
       timeout: 30000,
       retryCount: 3,
       retryDelay: 1000,
     }),
-    [bsc.id]: http('https://bsc-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [polygon.id]: http('https://polygon-rpc.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [avalanche.id]: http('https://avalanche-c-chain-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [moonbeam.id]: http('https://moonbeam-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [fantom.id]: http('https://fantom-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [optimism.id]: http('https://optimism-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [base.id]: http('https://base-rpc.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [evmos.id]: http('https://evmos-evm.publicnode.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [pulsechain.id]: http('https://rpc.pulsechain.com', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [ethereumPoW.id]: http('https://mainnet.ethereumpow.org', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [dogechain.id]: http('https://rpc.dogechain.dog', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-    [okxChain.id]: http('https://exchainrpc.okex.org', {
-      batch: true,
-      timeout: 30000,
-      retryCount: 3,
-      retryDelay: 1000,
-    }),
-  },
-}); 
+  ])
+) as Record<(typeof chains)[number]['id'], ReturnType<typeof http>>;
+
+const appName = 'XEN Calendar';
+
+// From https://cloud.reown.com. Rainbow, MetaMask's QR code and WalletConnect need it. Without it,
+// offer only what works: installed browser wallets, which are found automatically, and Coinbase.
+const projectId = process.env.REACT_APP_WALLETCONNECT_PROJECT_ID;
+
+export const config = projectId
+  ? getDefaultConfig({ appName, projectId, chains, transports })
+  : createConfig({
+      chains,
+      transports,
+      connectors: connectorsForWallets(
+        [{
+          groupName: 'Popular',
+          // Covers wallets that don't announce themselves, such as older in-app browsers.
+          wallets: 'ethereum' in window ? [injectedWallet, coinbaseWallet] : [coinbaseWallet],
+        }],
+        { appName, projectId: '' }
+      ),
+    });

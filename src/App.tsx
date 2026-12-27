@@ -41,6 +41,8 @@ function AppContent() {
     xenTotalBurned: BigInt(0),
     chainBreakdown: {},
   });
+  // What the last scan could not read. A failed read must never look like "no mints".
+  const [unreadable, setUnreadable] = useState<string[]>([]);
 
   const currentChainName = Object.keys(CHAINS).find(
     name => CHAINS[name].chainId === chainId
@@ -61,6 +63,17 @@ function AppContent() {
     if (!address || !chainId) return;
 
     setLoading(true);
+    setUnreadable([]);
+    const failed = new Set<string>();
+    // Runs one read. If it fails, records what is missing and carries on with the rest.
+    const attempt = async <T,>(what: string, read: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await read();
+      } catch {
+        failed.add(what);
+        return null;
+      }
+    };
     setSearchProgress({ current: 0, total: chainId === 1 ? 3 : 2, status: 'Starting...', cointoolProgress: { current: 0, total: 0 } });
 
     try {
@@ -71,7 +84,8 @@ function AppContent() {
 
       // Fetch XenFTs for current chain
       setSearchProgress(prev => ({ ...prev, current: 1, status: 'Fetching XenFTs...' }));
-      const xenfts = await fetchXenftData(address, chainId, wagmiConfig);
+      const xenfts = await attempt('XENFTs', () =>
+        fetchXenftData(address, chainId, wagmiConfig, () => failed.add('XENFTs'))) ?? [];
       allXenfts.push(...xenfts);
       
       // Collect token IDs for stats
@@ -81,7 +95,7 @@ function AppContent() {
 
       // Fetch single mints for current chain
       setSearchProgress(prev => ({ ...prev, current: 2, status: 'Fetching single mints...' }));
-      const singleMint = await fetchSingleMints(address, chainId, wagmiConfig);
+      const singleMint = await attempt('direct mints', () => fetchSingleMints(address, chainId, wagmiConfig));
       if (singleMint) {
         allSingleMints.push(singleMint);
       }
@@ -97,7 +111,7 @@ function AppContent() {
               status: `Fetching Cointool VMUs...`,
               cointoolProgress: { current, total }
             }));
-          }, chainId);
+          }, chainId, () => failed.add('CoinTool batches'));
           console.log('Cointool mints returned:', cointoolMints);
           allCointoolMints.push(...cointoolMints);
           
@@ -107,14 +121,17 @@ function AppContent() {
           });
         } catch (cointoolError) {
           console.error('Cointool fetch failed:', cointoolError);
+          failed.add('CoinTool batches');
           setSearchProgress(prev => ({ ...prev, status: 'Cointool fetch failed - continuing with other mints...' }));
         }
       }
 
       // Fetch XEN stats
       setSearchProgress(prev => ({ ...prev, status: 'Fetching XEN statistics...' }));
-      const xenStats = await fetchXenStats(address, chainId, wagmiConfig);
-      const xenftStats = await fetchXenftStats(address, chainId, wagmiConfig, xenftTokenIds);
+      const xenStats = await attempt('network statistics', () => fetchXenStats(address, chainId, wagmiConfig));
+      const xenftStats = currentChain?.xenftContract
+        ? await fetchXenftStats(address, chainId, wagmiConfig, xenftTokenIds)
+        : null;
 
       // Create calendar events
       setSearchProgress(prev => ({ ...prev, status: 'Creating calendar events...', cointoolProgress: { current: 0, total: 0 } }));
@@ -167,8 +184,10 @@ function AppContent() {
       setSearchProgress(prev => ({ ...prev, status: 'Complete!' }));
     } catch (error) {
       console.error('Error fetching mints:', error);
+      failed.add('mints');
       setSearchProgress(prev => ({ ...prev, status: 'Error occurred' }));
     } finally {
+      setUnreadable(Array.from(failed));
       setLoading(false);
     }
   };
@@ -197,6 +216,7 @@ function AppContent() {
       chainBreakdown: {},
     });
     setEvents([]);
+    setUnreadable([]);
   };
 
   useEffect(() => {
@@ -448,6 +468,9 @@ function AppContent() {
                     {currentChain?.cointoolContract && (
                       <p className="text-xs text-gray-500 mt-1">CoinTool supported</p>
                     )}
+                    {currentChain && !currentChain.xenftContract && (
+                      <p className="text-xs text-gray-500 mt-1">XENFTs are not available on this network</p>
+                    )}
                   </div>
 
                   {currentChain ? (
@@ -517,6 +540,16 @@ function AppContent() {
                   )}
                 </div>
                 
+                {!loading && unreadable.length > 0 && (
+                  <div role="alert" className="mb-6 px-4 py-3 bg-red-500/10 border border-red-500/20 rounded-lg flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-red-400" />
+                    <span className="text-sm text-red-300">
+                      Couldn't read {unreadable.join(', ')} from {currentChain?.name || 'this network'}.
+                      You may have mints that aren't shown here. Try scanning again later.
+                    </span>
+                  </div>
+                )}
+
                 {loading ? (
                   <div className="flex flex-col items-center justify-center py-16">
                     <div className="relative">
@@ -525,7 +558,7 @@ function AppContent() {
                     </div>
                     <p className="mt-4 text-gray-400">{searchProgress.status}</p>
                   </div>
-                ) : events.length === 0 ? (
+                ) : events.length === 0 && unreadable.length > 0 ? null : events.length === 0 ? (
                   <div className="text-center py-16">
                     <div className="w-16 h-16 rounded-full bg-gray-800/50 flex items-center justify-center mx-auto mb-4">
                       <Calendar className="w-8 h-8 text-gray-600" />
@@ -753,17 +786,6 @@ function AppContent() {
                 >
                   <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                  </svg>
-                </a>
-                <a
-                  href="https://t.me/HashHead_io"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gray-400 hover:text-green-400 transition-colors"
-                  title="Telegram"
-                >
-                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
                   </svg>
                 </a>
                 <a
