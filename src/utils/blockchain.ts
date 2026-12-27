@@ -3,6 +3,7 @@ import { CHAINS } from '../config/chains';
 import xenftAbi from '../abis/xenft_abi.json';
 import xenAbi from '../abis/xen_abi.json';
 import { XenftData, SingleMintData, CointoolMintData } from '../types';
+import { addVmu } from './cointool';
 import { parseUserMint } from './directMint';
 import { readContract, readContracts } from '@wagmi/core';
 import type { Config } from 'wagmi';
@@ -234,7 +235,7 @@ export async function fetchCointoolMints(
         
         if (totalVmus > BigInt(0)) {
           console.log(`Found ${totalVmus.toString()} VMUs for salt ${salt} on ${chainName}`);
-          const vmuData: Record<string, any> = {};
+          const batches = new Map<number, CointoolMintData>();
           
           // Process ALL VMUs found
           const totalCount = Number(totalVmus);
@@ -295,23 +296,10 @@ export async function fetchCointoolMints(
                     const eaaRate = Number(mintInfoArray[5]);
                     
                     if (user !== '0x0000000000000000000000000000000000000000' && maturityTs > 0) {
-                      const maturityDate = new Date(maturityTs * 1000).toISOString().split('T')[0];
-                      
-                      if (!vmuData[maturityDate]) {
-                        vmuData[maturityDate] = {
-                          count: 0,
-                          term: term,
-                          rank: rank,
-                          amplifier: amplifier,
-                          eaaRate: eaaRate,
-                          maturityTs: maturityTs
-                        };
-                      }
-                      vmuData[maturityDate].count++;
-                      
-                      if (vmuIndex <= 3) {
-                        console.log(`VMU ${vmuIndex} added to date ${maturityDate}`);
-                      }
+                      addVmu(batches, {
+                        owner: address, salt, proxyAddress, chain: chainName,
+                        term, maturityTs, rank, amplifier, eaaRate
+                      });
                     }
                   }
                 }
@@ -321,7 +309,7 @@ export async function fetchCointoolMints(
               if (onProgress) {
                 onProgress(batchEnd, totalCount);
               }
-              console.log(`Processed ${batchEnd}/${totalCount} VMUs on ${chainName}, found ${Object.keys(vmuData).length} unique dates`);
+              console.log(`Processed ${batchEnd}/${totalCount} VMUs on ${chainName}, found ${batches.size} maturity times`);
               
             } catch (error) {
               console.error(`Error processing batch ${i}-${batchEnd} on ${chainName}:`, error);
@@ -332,24 +320,7 @@ export async function fetchCointoolMints(
             await new Promise(resolve => setTimeout(resolve, 100));
           }
 
-          // Convert to array
-          for (const [date, info] of Object.entries(vmuData)) {
-            const cointoolMint = {
-              proxyAddress: '',
-              chain: chainName,
-              maturityDate: date,
-              maturityTs: info.maturityTs,
-              count: info.count,
-              term: info.term,
-              rank: info.rank,
-              amplifier: info.amplifier,
-              eaaRate: info.eaaRate
-            };
-            console.log(`Adding Cointool mint on ${chainName}:`, cointoolMint);
-            mints.push(cointoolMint);
-          }
-          
-          console.log(`Processed ${Object.keys(vmuData).length} unique maturity dates for salt ${salt} on ${chainName}:`, Object.keys(vmuData));
+          mints.push(...Array.from(batches.values()));
         }
       } catch (error) {
         console.error(`Error processing salt ${salt} on ${chainName}:`, error);

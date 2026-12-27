@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
-import { getAccount, writeContract, waitForTransactionReceipt } from '@wagmi/core';
+import React, { useState, useSyncExternalStore } from 'react';
+import { getAccount, writeContract, getPublicClient } from '@wagmi/core';
 import { useConfig } from 'wagmi';
-import { Zap, Lock, Unlock, Loader2 } from 'lucide-react';
+import { Lock, Unlock, Loader2 } from 'lucide-react';
 import xenAbi from '../abis/xen_abi.json';
 import { CHAINS } from '../config/chains';
 import { latePenaltyPct } from '../utils/penalty';
-import { claimBlocker, claimErrorMessage } from '../utils/claim';
+import { locked, recheckClaim, snapshot, submitClaim, subscribe, WaitForReceipt } from '../utils/claims';
+import { claimBlocker } from '../utils/claim';
 
 interface ClaimButtonProps {
+  mintId: string;
   chainId: number;
   type: 'single' | 'xenft' | 'cointool';
   isMatured: boolean;
@@ -16,10 +18,10 @@ interface ClaimButtonProps {
   onSuccess?: () => void;
 }
 
-export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatured, maturity, owner, onSuccess }) => {
+export const ClaimButton: React.FC<ClaimButtonProps> = ({ mintId, chainId, type, isMatured, maturity, owner, onSuccess }) => {
   const wagmiConfig = useConfig();
-  const [claiming, setClaiming] = useState(false);
-  const [txHash, setTxHash] = useState<string | null>(null);
+  const claim = useSyncExternalStore(subscribe, snapshot).find(item => item.id === mintId);
+  const claiming = claim?.status === 'requesting' || claim?.status === 'pending';
   const [problem, setProblem] = useState<string | null>(null);
 
   const chainName = Object.keys(CHAINS).find(name => CHAINS[name].chainId === chainId);
@@ -28,9 +30,23 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
   const handleClaim = async () => {
     if (!chain || !isMatured || type !== 'single') return;
 
+    const wait: WaitForReceipt = (hash, onReplaced) => {
+      const client = getPublicClient(wagmiConfig, { chainId });
+      if (!client) throw new Error('Missing network client');
+      return client.waitForTransactionReceipt({ hash, onReplaced, timeout: 120000 });
+    };
+    const refresh = () => {
+      const wallet = getAccount(wagmiConfig);
+      if (!claimBlocker({ owner, chainId, chainName: chain.name }, wallet)) onSuccess?.();
+    };
+    if (claim?.status === 'unknown') {
+      if (await recheckClaim(mintId, wait)) refresh();
+      return;
+    }
+    if (locked(claim)) return;
     const blocker = claimBlocker({ owner, chainId, chainName: chain.name }, getAccount(wagmiConfig));
     setProblem(blocker);
-    if (blocker) return;
+    if (blocker || !owner) return;
 
     const cut = latePenaltyPct(maturity);
     if (cut > 0 && !window.confirm(
@@ -38,38 +54,19 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
       `You would receive about ${100 - cut}% of it. Claim anyway?`
     )) return;
 
-    setClaiming(true);
-    let sent = false;
-    try {
-      const hash = await writeContract(wagmiConfig, {
+    const confirmed = await submitClaim(
+      { id: mintId, owner, chainId, chainName: chain.name },
+      () => writeContract(wagmiConfig, {
         address: chain.xenContract as `0x${string}`,
         abi: xenAbi as any,
         functionName: 'claimMintReward',
         args: [],
         chainId,
         account: owner as `0x${string}`,
-      });
-
-      sent = true;
-      setTxHash(hash);
-      
-      // Wait for transaction
-      await waitForTransactionReceipt(wagmiConfig, {
-        hash,
-        chainId,
-      });
-
-      if (onSuccess) {
-        onSuccess();
-      }
-    } catch (error) {
-      console.error('Claim failed:', error);
-      setProblem(sent
-        ? "The claim was sent, but we couldn't confirm that it went through. Check it in your wallet before trying again."
-        : claimErrorMessage(error, chain.name));
-    } finally {
-      setClaiming(false);
-    }
+      }),
+      wait
+    );
+    if (confirmed) refresh();
   };
 
   if (type !== 'single') {
@@ -86,7 +83,7 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
     <>
     <button
       onClick={handleClaim}
-      disabled={!isMatured || claiming}
+      disabled={!chain || !isMatured || claiming || claim?.status === 'confirmed'}
       className={`
         relative px-3 py-1.5 rounded-md text-xs font-medium
         transition-all duration-200
@@ -103,6 +100,10 @@ export const ClaimButton: React.FC<ClaimButtonProps> = ({ chainId, type, isMatur
             <Loader2 className="w-3 h-3 animate-spin" />
             <span>Claiming...</span>
           </>
+        ) : claim?.status === 'unknown' ? (
+          <span>Recheck receipt</span>
+        ) : claim?.status === 'confirmed' ? (
+          <span>Claimed</span>
         ) : isMatured ? (
           <>
             <Unlock className="w-3 h-3" />

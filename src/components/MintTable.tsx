@@ -6,13 +6,14 @@ import { ClaimButton } from './ClaimButton';
 
 interface MintTableProps {
   events: CalendarEvent[];
+  nowMs: number;
   onRefresh?: () => void;
 }
 
 type SortField = 'type' | 'chain' | 'title' | 'date' | 'timeUntil';
 type SortDirection = 'asc' | 'desc';
 
-export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
+export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh, nowMs }) => {
   const [sortField, setSortField] = useState<SortField>('date');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -51,7 +52,7 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
         return 'Invalid Date';
       }
       
-      return format(date, 'MMM dd, yyyy HH:mm');
+      return format(date, 'MMM dd, yyyy HH:mm:ss');
     } catch (error) {
       console.error('Error formatting date:', error);
       return 'Invalid Date';
@@ -64,10 +65,9 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
         return { text: 'Invalid Date', className: 'text-gray-500', isMatured: false };
       }
       
-      const now = new Date();
-      const timeUntil = date.getTime() - now.getTime();
+      const timeUntil = date.getTime() - nowMs;
       const daysUntil = Math.floor(timeUntil / (1000 * 60 * 60 * 24));
-      const isPast = timeUntil < 0;
+      const isPast = timeUntil <= 0;
 
       if (isPast) {
         return { text: 'Matured', className: 'text-red-600', isMatured: true };
@@ -108,10 +108,7 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
 
     // Apply matured filter
     if (hideMatured) {
-      filtered = filtered.filter(event => {
-        const timeInfo = getTimeUntil(event.start);
-        return !timeInfo.isMatured;
-      });
+      filtered = filtered.filter(event => event.start.getTime() > nowMs);
     }
 
     // Apply sorting
@@ -133,12 +130,9 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
           bValue = b.title;
           break;
         case 'date':
+        case 'timeUntil':
           aValue = a.start.getTime();
           bValue = b.start.getTime();
-          break;
-        case 'timeUntil':
-          aValue = a.start.getTime() - new Date().getTime();
-          bValue = b.start.getTime() - new Date().getTime();
           break;
         default:
           return 0;
@@ -154,7 +148,7 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
     });
 
     return sorted;
-  }, [events, sortField, sortDirection, typeFilter, hideMatured]);
+  }, [events, sortField, sortDirection, typeFilter, hideMatured, nowMs]);
 
   const uniqueTypes = useMemo(() => {
     const types = Array.from(new Set(events.map(event => event.type)));
@@ -262,12 +256,12 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-800">
-            {filteredAndSortedEvents.map((event, index) => {
+            {filteredAndSortedEvents.map(event => {
               const timeInfo = getTimeUntil(event.start);
               const isPast = timeInfo.isMatured;
 
               return (
-                <tr key={index} className={`${isPast ? 'opacity-60' : ''} hover:bg-white/5 transition-colors`}>
+                <tr key={event.id} className={`${isPast ? 'opacity-60' : ''} hover:bg-white/5 transition-colors`}>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-2">
                       <div className="p-1 rounded bg-green-500/10">
@@ -295,7 +289,8 @@ export const MintTable: React.FC<MintTableProps> = ({ events, onRefresh }) => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     <ClaimButton 
-                      chainId={event.chainId || 1}
+                      mintId={event.id}
+                      chainId={event.chainId ?? 0}
                       type={event.type}
                       isMatured={timeInfo.isMatured}
                       maturity={event.start}

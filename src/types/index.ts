@@ -25,6 +25,8 @@ export interface SingleMintData {
 
 export interface CointoolMintData {
   proxyAddress: string;
+  owner?: string;
+  salt?: string;
   chain: string;
   maturityDate: string;
   maturityTs: number;
@@ -36,6 +38,7 @@ export interface CointoolMintData {
 }
 
 export interface CalendarEvent {
+  id: string;
   title: string;
   description: string;
   start: Date;
