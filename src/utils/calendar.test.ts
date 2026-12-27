@@ -1,3 +1,4 @@
+import { addVmu } from './cointool';
 import { createCalendarEvents, generateICSFile } from './calendar';
 import { CointoolMintData, SingleMintData } from '../types';
 
@@ -23,4 +24,26 @@ test('the calendar file has one entry per mint, in UTC', () => {
   expect(ics).toContain('DTSTART:20231114T221320Z');
   expect(ics.startsWith('BEGIN:VCALENDAR')).toBe(true);
   expect(ics.endsWith('END:VCALENDAR')).toBe(true);
+});
+
+test('simultaneous mints have distinct UIDs stable across ordering and address casing', () => {
+  const a = { ...single, address: '0xABC' };
+  const b = { ...single, address: '0xdef' };
+  const nft = { chain: 'Base', name: 'NFT', maturityDateTime: new Date(mint.maturityTs * 1000).toISOString(),
+    class: '', vmus: '', cRank: '', amp: '', eaa: '', term: '', xenBurned: '', category: '' };
+  const events = createCalendarEvents([{ ...nft, tokenId: '1' }, { ...nft, tokenId: '2' }],
+    [a, b, { ...a, rank: 6 }, { ...a, chain: 'BSC' }],
+    [{ ...batch, salt: '0x00' }, { ...batch, salt: '0x01' }]);
+  expect(new Set(generateICSFile(events).match(/^UID:.*$/gm)).size).toBe(8);
+  const reordered = createCalendarEvents([], [b, { ...a, address: '0xabc' }], []);
+  expect(reordered[1].id).toBe(events[2].id);
+});
+
+test('VMUs combine only at the same maturity second within a salt', () => {
+  const batches = new Map<number, CointoolMintData>();
+  addVmu(batches, batch);
+  addVmu(batches, { ...batch, rank: 7 });
+  addVmu(batches, { ...batch, maturityTs: batch.maturityTs + 1 });
+  expect(Array.from(batches.values()).map(item => [item.maturityTs, item.count]))
+    .toEqual([[batch.maturityTs, 2], [batch.maturityTs + 1, 1]]);
 });

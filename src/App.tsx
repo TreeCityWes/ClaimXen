@@ -8,6 +8,7 @@ import { config } from './config/wagmi';
 import { CHAINS } from './config/chains';
 import { fetchXenftData, fetchSingleMints, fetchCointoolMints, fetchXenStats, fetchXenftStats } from './utils/blockchain';
 import { createCalendarEvents, generateICSFile, downloadICSFile } from './utils/calendar';
+import { ClaimStatus } from './components/ClaimStatus';
 import { MintTable } from './components/MintTable';
 import { StatsCard } from './components/StatsCard';
 import { MatrixCounter } from './components/MatrixCounter';
@@ -22,6 +23,16 @@ function AppContent() {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const wagmiConfig = useConfig();
+  const [nowMs, setNowMs] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    const timer = window.setInterval(tick, 10000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
   const [loading, setLoading] = useState(false);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [searchProgress, setSearchProgress] = useState({ current: 0, total: 0, status: '', cointoolProgress: { current: 0, total: 0 } });
@@ -221,11 +232,11 @@ function AppContent() {
 
   useEffect(() => {
     if (isConnected && currentChain) {
-      // Reset stats when switching chains
+      // Reset stats when switching chains or accounts
       resetStats();
       // Don't auto-fetch, let user click scan button
     }
-  }, [isConnected, chainId]);
+  }, [isConnected, chainId, address]);
 
   return (
     <div className="min-h-screen bg-black text-gray-100">
@@ -394,7 +405,7 @@ function AppContent() {
                     
                     <div className="bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-xl p-4 border border-gray-700/30 hover:border-gray-500/40 transition-all">
                       <p className="text-xs text-gray-400 mb-2 font-medium">Upcoming</p>
-                      <p className="text-2xl font-bold text-gray-300">{stats.upcomingMints}</p>
+                      <p className="text-2xl font-bold text-gray-300">{events.filter(event => event.start.getTime() > nowMs).length}</p>
                     </div>
                   </div>
 
@@ -466,6 +477,8 @@ function AppContent() {
               </div>
             </div>
 
+            {address && <ClaimStatus owner={address} chainId={chainId} />}
+
             {/* Mints Table Section */}
             <div className="relative">
               <div className="absolute inset-0 bg-gradient-to-r from-purple-500/5 to-pink-500/5 rounded-xl lg:rounded-2xl blur-3xl" />
@@ -520,7 +533,7 @@ function AppContent() {
                     </p>
                   </div>
                 ) : (
-                  <MintTable events={events} onRefresh={fetchMintsForCurrentChain} />
+                  <MintTable nowMs={nowMs} events={events} onRefresh={fetchMintsForCurrentChain} />
                 )}
               </div>
             </div>
@@ -535,8 +548,8 @@ function AppContent() {
                     <h3 className="text-xs lg:text-sm font-semibold text-emerald-300 uppercase tracking-wider">Recent Activity</h3>
                   </div>
                   <div className="space-y-3">
-                    {events.slice(0, 3).map((event, index) => (
-                      <div key={index} className="flex items-center gap-3 p-3 bg-gradient-to-br from-gray-800/30 to-gray-900/30 rounded-lg border border-gray-700/20">
+                    {events.slice(0, 3).map(event => (
+                      <div key={event.id} className="flex items-center gap-3 p-3 bg-gradient-to-br from-gray-800/30 to-gray-900/30 rounded-lg border border-gray-700/20">
                         <div className={`w-2 h-2 rounded-full ${
                           event.type === 'xenft' ? 'bg-purple-400' : 
                           event.type === 'single' ? 'bg-blue-400' : 'bg-cyan-400'
@@ -553,7 +566,7 @@ function AppContent() {
                         </div>
                         <div className="text-right">
                           <p className="text-xs text-gray-500">
-                            {Math.ceil((event.start.getTime() - Date.now()) / (1000 * 60 * 60 * 24))} days
+                            {event.start.getTime() <= nowMs ? 'Matured' : Math.ceil((event.start.getTime() - nowMs) / 86400000) + ' days'}
                           </p>
                         </div>
                       </div>
@@ -777,12 +790,20 @@ function AppContent() {
   );
 }
 
+// Start afresh for each account and network. A scan still running for the previous one
+// then has nowhere to put its results.
+function AccountContent() {
+  const { address } = useAccount();
+  const chainId = useChainId();
+  return <AppContent key={`${address}-${chainId}`} />;
+}
+
 function App() {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider>
-          <AppContent />
+          <AccountContent />
         </RainbowKitProvider>
       </QueryClientProvider>
     </WagmiProvider>

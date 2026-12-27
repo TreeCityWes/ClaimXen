@@ -17,6 +17,7 @@ export function createCalendarEvents(
         if (!isNaN(maturityDate.getTime())) {
           const chainId = Object.values(CHAINS).find(c => c.name === xenft.chain)?.chainId;
           events.push({
+            id: `xenft-${chainId ?? xenft.chain}-${xenft.tokenId}`,
             title: `XenFT Due: ${xenft.name}`,
             description: `${xenft.name} on ${xenft.chain} reaches maturity. VMUs: ${xenft.vmus}, Term: ${xenft.term}, Rank: ${xenft.cRank}`,
             start: maturityDate,
@@ -41,13 +42,15 @@ export function createCalendarEvents(
         if (!isNaN(maturityDate.getTime())) {
           const chainId = Object.values(CHAINS).find(c => c.name === mint.chain)?.chainId;
           events.push({
+            id: `single-${chainId ?? mint.chain}-${mint.address.toLowerCase()}-${mint.rank}-${mint.maturityTs}`,
             title: `XEN Mint Due: ${mint.chain}`,
             description: `Single XEN mint on ${mint.chain} reaches maturity. Term: ${mint.term} days, Rank: ${mint.rank}, Amplifier: ${mint.amplifier}`,
             start: maturityDate,
             end: new Date(maturityDate.getTime() + 60 * 60 * 1000),
             chain: mint.chain,
             chainId,
-            type: 'single'
+            type: 'single',
+            owner: mint.address
           });
         }
       }
@@ -68,6 +71,7 @@ export function createCalendarEvents(
         if (!isNaN(maturityDate.getTime())) {
           const chainId = Object.values(CHAINS).find(c => c.name === mint.chain)?.chainId;
           const event = {
+            id: `ct-${chainId ?? mint.chain}-${(mint.owner ?? mint.proxyAddress).toLowerCase()}-${mint.salt ?? mint.rank}-${mint.maturityTs}`,
             title: `CT Batch Due: ${mint.count} VMUs`,
             description: `${mint.count} VMUs mature on ${mint.chain}. Rank: ${mint.rank}, Amplifier: ${mint.amplifier}, EAA Rate: ${mint.eaaRate}%`,
             start: maturityDate,
@@ -97,7 +101,7 @@ export function generateICSFile(events: CalendarEvent[]): string {
   const icsEvents = events.map(event => {
     const dtstart = formatDateToICS(event.start);
     const dtend = formatDateToICS(event.end);
-    const uid = `${event.type}-${event.chain}-${event.start.getTime()}@xencalendar.app`;
+    const uid = `${encodeURIComponent(event.id)}@xencalendar.app`;
     
     return `BEGIN:VEVENT
 UID:${uid}
