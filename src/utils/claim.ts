@@ -13,7 +13,7 @@ export function claimBlocker(
 }
 
 // Turns an error from sending a claim into a message for the user.
-export function claimErrorMessage(error: unknown, chainName: string): string {
+export function unsentReason(error: unknown, chainName: string): string | undefined {
   // viem and wagmi wrap the original error, so look through the causes.
   for (let e = error as any, depth = 0; e && depth < 10; e = e.cause, depth++) {
     if (e.name === 'UserRejectedRequestError' || e.code === 4001) {
@@ -26,6 +26,12 @@ export function claimErrorMessage(error: unknown, chainName: string): string {
       return "Your wallet isn't connected to the account that owns this mint. Switch to it and try again.";
     }
   }
+  return undefined;
+}
+
+export function claimErrorMessage(error: unknown, chainName: string): string {
+  const known = unsentReason(error, chainName);
+  if (known) return known;
   const reason = (error as any)?.shortMessage || (error as any)?.message;
   return reason ? `Claim failed: ${reason}` : 'Claim failed. Please try again.';
 }
