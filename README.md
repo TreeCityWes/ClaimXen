@@ -54,7 +54,7 @@ npm ci
 REACT_APP_WALLETCONNECT_PROJECT_ID=your_project_id_here
 ```
 
-Get your WalletConnect project ID from [https://cloud.walletconnect.com](https://cloud.walletconnect.com). Without one, the site offers installed browser wallets and Coinbase Wallet, and hides Rainbow, MetaMask QR codes and WalletConnect. On Vercel, set it as an environment variable and redeploy.
+Use a **public project ID** from [Reown](https://cloud.reown.com). Never supply a private key. Without an ID the site offers installed browser wallets and Coinbase Wallet. On Vercel, set the ID in the Production environment and rebuild. The build also accepts `VITE_WALLETCONNECT_PROJECT_ID` if the original variable is blank. Verify the wallet picker offers MetaMask, Coinbase Wallet and WalletConnect in a browser without extensions, then check QR pairing and mobile handoff without signing.
 
 4. Start the development server:
 ```bash

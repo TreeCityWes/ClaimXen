@@ -82,6 +82,20 @@ test('revert and wallet rejection permit retry', async () => {
   expect(locked(current(target.id))).toBe(false);
 });
 
+test('switching networks during the wallet request permits a retry only after a definite mismatch', async () => {
+  const target = { ...mint, id: 'switch-network' };
+  let checks = 0;
+  const wait = async () => { checks++; return success; };
+  await submitClaim(target, async () => { throw { cause: { name: 'ConnectorChainMismatchError' } }; }, wait);
+  expect(current(target.id)).toMatchObject({ status: 'failed', error: expect.stringContaining('Ethereum') });
+  expect(checks).toBe(0);
+  const retry = counted(async () => hash);
+  await Promise.all([submitClaim(target, retry, wait), submitClaim(target, retry, wait)]);
+  expect(retry.calls).toBe(1);
+  expect(checks).toBe(1);
+  expect(current(target.id)?.status).toBe('confirmed');
+});
+
 for (const reason of ['cancelled', 'replaced', 'repriced'] as const) {
   test('tracks replacement hash and outcome for ' + reason, async () => {
     const receipt = { ...success, transactionHash: '0x456' } as const;
