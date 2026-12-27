@@ -14,6 +14,7 @@ export interface Claim {
   status: Status;
   hash?: Hash;
   error?: string;
+  marker?: string;
 }
 
 export const locked = (claim?: Claim) =>
@@ -50,8 +51,11 @@ function restore(mint: Mint, saved: string | null, error?: string) {
   }
   // A reload may have interrupted the wallet request before a hash came back.
   const hash = /^0x[0-9a-f]{64}$/i.test(saved) ? saved as Hash : undefined;
+  const previous = claims.find(item => item.id === mint.id);
+  if (previous?.marker === saved && previous.hash) return;
+  const marker = saved.startsWith('?') ? saved : undefined;
   const confirmed = saved === 'confirmed';
-  publish({ ...mint, hash, status: confirmed ? 'confirmed' : 'unknown', error: confirmed ? undefined : error });
+  publish({ ...mint, hash, marker, status: confirmed ? 'confirmed' : 'unknown', error: confirmed ? undefined : error });
 }
 
 const unavailable = 'Cannot safely track this claim. Check your wallet and enable site storage in a browser with Web Locks before continuing.';
@@ -62,7 +66,7 @@ export function watchClaim(mint: Mint) {
     try {
       restore(mint, localStorage.getItem(keyFor(mint)));
     } catch {
-      publish({ ...mint, status: 'unknown', error: unavailable });
+      publish({ ...(claims.find(c => c.id === mint.id) ?? mint), status: 'unknown', error: unavailable });
     }
   };
   sync();
@@ -86,7 +90,7 @@ async function exclusive(mint: Mint, run: (key: string, saved: string | null) =>
       return run(key, saved);
     });
   } catch {
-    publish({ ...mint, status: 'unknown', error: unavailable });
+    publish({ ...(claims.find(c => c.id === mint.id) ?? mint), status: 'unknown', error: unavailable });
   } finally {
     active.delete(mint.id);
   }
@@ -100,7 +104,9 @@ export async function submitClaim(mint: Mint, send: () => Promise<Hash>, wait: W
       restore(mint, saved);
       return;
     }
-    localStorage.setItem(key, '?');
+    // Distinguish interrupted requests even if another tab later submits the same mint.
+    const marker = '?' + Date.now() + '-' + Math.random();
+    localStorage.setItem(key, marker);
     let hash: Hash;
     try {
       hash = await send();
@@ -110,7 +116,7 @@ export async function submitClaim(mint: Mint, send: () => Promise<Hash>, wait: W
         localStorage.removeItem(key);
         publish({ ...mint, status: 'failed', error: reason });
       } else {
-        publish({ ...mint, status: 'unknown' });
+        publish({ ...mint, marker, status: 'unknown' });
       }
       return;
     }
@@ -118,7 +124,7 @@ export async function submitClaim(mint: Mint, send: () => Promise<Hash>, wait: W
       localStorage.setItem(key, hash);
     } catch {
       // The pre-send marker still blocks duplicates. Keep the hash visible in this tab.
-      publish({ ...mint, hash, status: 'unknown', error: 'Could not save this hash. Copy it and check your wallet before reloading.' });
+      publish({ ...mint, hash, marker, status: 'unknown', error: 'Could not save this hash. Copy it and check your wallet before reloading.' });
       return;
     }
     return confirm({ ...mint, hash, status: 'pending' }, wait);
@@ -130,7 +136,7 @@ export function recheckClaim(id: string, wait: WaitForReceipt) {
   if (claim?.status === 'unknown' && claim.hash) {
     const hash = claim.hash;
     return exclusive(claim, async (key, saved) => {
-      if (saved !== hash) {
+      if (saved !== hash && saved !== claim.marker) {
         restore(claim, saved);
         return;
       }
@@ -142,7 +148,7 @@ export function recheckClaim(id: string, wait: WaitForReceipt) {
 export function recoverClaim(claim: Claim, verified: () => boolean) {
   if (claim.status !== 'unknown') return;
   return exclusive(claim, async (key, saved) => {
-    if (saved !== (claim.hash ?? '?')) {
+    if (saved !== (claim.marker ?? claim.hash ?? '?')) {
       restore(claim, saved);
       return;
     }
