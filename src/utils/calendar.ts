@@ -66,13 +66,14 @@ export function createCalendarEvents(
         const maturityDate = new Date(mint.maturityTs * 1000);
         console.log('Cointool maturity date:', maturityDate);
         if (!isNaN(maturityDate.getTime())) {
+          const chainId = Object.values(CHAINS).find(c => c.name === mint.chain)?.chainId;
           const event = {
             title: `CT Batch Due: ${mint.count} VMUs`,
-            description: `${mint.count} VMUs mature on Ethereum. Rank: ${mint.rank}, Amplifier: ${mint.amplifier}, EAA Rate: ${mint.eaaRate}%`,
+            description: `${mint.count} VMUs mature on ${mint.chain}. Rank: ${mint.rank}, Amplifier: ${mint.amplifier}, EAA Rate: ${mint.eaaRate}%`,
             start: maturityDate,
             end: new Date(maturityDate.getTime() + 60 * 60 * 1000),
             chain: mint.chain,
-            chainId: 1, // Cointool is always on Ethereum
+            chainId,
             type: 'cointool' as const
           };
           console.log('Adding Cointool event:', event);
