@@ -1,5 +1,5 @@
 import { connectorsForWallets, getDefaultConfig } from '@rainbow-me/rainbowkit';
-import { coinbaseWallet, injectedWallet } from '@rainbow-me/rainbowkit/wallets';
+import { walletGroups } from './walletGroups';
 import {
   mainnet,
   bsc,
@@ -97,18 +97,12 @@ const appName = 'XEN Calendar';
 // From https://cloud.reown.com. Rainbow, MetaMask's QR code and WalletConnect need it. Without it,
 // offer only what works: installed browser wallets, which are found automatically, and Coinbase.
 const projectId = process.env.REACT_APP_WALLETCONNECT_PROJECT_ID;
+const wallets = walletGroups(Boolean(projectId), 'ethereum' in window);
 
 export const config = projectId
-  ? getDefaultConfig({ appName, projectId, chains, transports })
+  ? getDefaultConfig({ appName, projectId, chains, transports, wallets })
   : createConfig({
       chains,
       transports,
-      connectors: connectorsForWallets(
-        [{
-          groupName: 'Popular',
-          // Covers wallets that don't announce themselves, such as older in-app browsers.
-          wallets: 'ethereum' in window ? [injectedWallet, coinbaseWallet] : [coinbaseWallet],
-        }],
-        { appName, projectId: '' }
-      ),
+      connectors: connectorsForWallets(wallets, { appName, projectId: '' }),
     });
